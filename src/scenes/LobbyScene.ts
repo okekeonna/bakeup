@@ -4,7 +4,7 @@ import { sfx } from '../core/audio';
 import { el } from '../ui/dom';
 import { avatar } from '../ui/RaceUi';
 import { race, randomName, PLAYER_COLORS, CODE_ALPHABET, MAX_PLAYERS } from '../net/RaceSession';
-import { TransportError } from '../net/PeerTransport';
+import { TransportError } from '../net/protocol';
 import { geminiEnabled } from '../core/gemini';
 import { RecipePicker } from '../ui/RecipePicker';
 import { recipeBookButton } from '../ui/RecipeBook';
@@ -49,6 +49,10 @@ export class LobbyScene implements Scene {
     this.app.cam.setPlacement('bottom-right');
     this.unsub.push(race.subscribe(() => { if (this.view === 'room') this.render(); }));
     this.unsub.push(race.on('closed', (r) => { this.view = 'home'; this.render(); this.say(String(r), 'bad'); }));
+    this.unsub.push(race.on('reconnecting', (on) => {
+      if (on) this.say('Connection dropped — getting you back in…', 'wait');
+      else { this.render(); this.say('You’re back in!'); }
+    }));
     addEventListener('keydown', this.onKey);
 
     if (race.active) this.view = 'room';
@@ -143,7 +147,7 @@ export class LobbyScene implements Scene {
       slots.append(el('div', { class: `slot${p.ready ? ' ready' : ''}${p.id === race.meId ? ' me' : ''}` },
         avatar(p, 'rv-av big'),
         el('b', {}, p.name + (p.id === race.meId ? ' (you)' : '')),
-        el('small', {}, isHostPlayer ? 'Host' : p.ready ? 'Ready!' : 'Not ready')));
+        el('small', {}, isHostPlayer ? 'Host' : p.away ? 'Reconnecting…' : p.ready ? 'Ready!' : 'Not ready')));
     }
     const actions = el('div', { class: 'lobby-actions' });
     const leave = el('button', { class: 'btn-soft', type: 'button' }, 'Leave room');

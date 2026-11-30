@@ -49,6 +49,7 @@ async function boot() {
   // Multiplayer: everyone runs the same countdown, then starts the race together.
   race.on('start', async () => {
     await runCountdown(root);
+    if (race.phase !== 'countdown') return; // the room closed or went back to the lobby
     game.resetRun();
     game.setRecipe(race.recipe); // everyone bakes the host's pick
     race.beginRacing();
@@ -61,6 +62,9 @@ async function boot() {
     game.resetRun();
     void app.manager.go('lobby', { kicker: 'Rematch!', title: 'Back to the lobby' });
   });
+
+  // Closing the tab counts as leaving, so nobody waits for a player who's gone.
+  addEventListener('pagehide', (e) => { if (!e.persisted && race.active) race.leave(); });
 
   // Sound toggle (global)
   const sound = el('button', { class: 'icon-btn sound-btn', type: 'button', 'aria-label': 'Toggle sound' });

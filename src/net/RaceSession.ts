@@ -1,4 +1,5 @@
-import { PeerTransport, TransportError, type Msg } from './PeerTransport';
+import { RoomTransport } from './RoomTransport';
+import { TransportError, type Msg } from './protocol';
 import { palette } from '../core/palette';
 import type { StageId, StageResult } from '../core/GameState';
 import { RECIPES, registerRecipeIngredients, type Recipe } from '../data/recipes';
@@ -32,6 +33,8 @@ export interface RacePlayer {
   color: string;
   ready: boolean;
   connected: boolean;
+  /** Dropped out for a moment; their place is kept while they reconnect. */
+  away?: boolean;
   /** Index into RACE_STAGES the player is currently on. */
   stage: number;
   /** 0..1 progress within the current stage. */
@@ -48,10 +51,11 @@ export interface RacePlayer {
 
 export type RacePhase = 'idle' | 'lobby' | 'countdown' | 'racing';
 type Listener = () => void;
-type EventName = 'start' | 'rematch' | 'closed' | 'stage-done' | 'photo';
+type EventName = 'start' | 'rematch' | 'closed' | 'stage-done' | 'photo' | 'reconnecting';
 
-const HEARTBEAT_MS = 2000;
-const TIMEOUT_MS = 9000;
+/** How long a player who drops out keeps their place. */
+const LOBBY_GRACE_MS = 90_000;
+const RACE_GRACE_MS = 120_000;
 
 /**
  * Multiplayer "Bake-Off" session. The host is authoritative for the lobby and
@@ -73,11 +77,9 @@ class RaceSession {
   /** What everyone in the room bakes — chosen by the host. */
   recipe: Recipe = RECIPES.classicSponge;
 
-  private t: PeerTransport | null = null;
+  private t: RoomTransport | null = null;
   private listeners = new Set<Listener>();
   private events = new Map<EventName, Set<(arg?: unknown) => void>>();
-  private lastSeen = new Map<string, number>();
-  private beat = 0;
   private lastSent = 0;
   private sendTimer = 0;
   private statusLabel = '';
@@ -107,7 +109,7 @@ class RaceSession {
     let lastErr: unknown;
     for (let i = 0; i < 4; i++) {
       const code = makeCode();
-      const t = new PeerTransport();
+      const t = new RoomTransport();
       try {
         await t.host(code);
         this.attach(t, 'host', code);
@@ -126,7 +128,7 @@ class RaceSession {
   }
 
   async join(code: string): Promise<void> {
-    const t = new PeerTransport();
+    const t = new RoomTransport();
     try {
       await t.join(code.toUpperCase());
     } catch (e) { t.destroy(); throw e; }
@@ -136,12 +138,17 @@ class RaceSession {
     this.changed();
   }
 
-  private attach(t: PeerTransport, role: 'host' | 'guest', code: string) {
+  private attach(t: RoomTransport, role: 'host' | 'guest', code: string) {
     this.t = t; this.role = role; this.code = code; this.meId = t.myId; this.phase = 'lobby';
     t.on('message', (m, from) => this.onMessage(m, from));
     t.on('peer-left', (id) => this.dropPeer(id));
+    t.on('peer-away', (id, away) => {
+      const p = this.players.get(id);
+      if (p) { p.away = away; this.broadcastRoom(); }
+    });
+    t.on('reconnecting', (on) => this.fire('reconnecting', on));
     t.on('closed', (reason) => this.closeWith(reason));
-    this.beat = window.setInterval(() => this.heartbeat(), HEARTBEAT_MS);
+    t.graceMs = () => (this.phase === 'lobby' ? LOBBY_GRACE_MS : RACE_GRACE_MS);
   }
 
   setIdentity(name: string, color: string) {
@@ -218,13 +225,11 @@ class RaceSession {
   leave() {
     if (!this.t) return;
     this.sendUp({ t: 'leave' });
-    setTimeout(() => this.teardown(), 150);
-    this.phase = 'idle';
-    this.changed();
+    this.teardown(); // the transport still delivers the goodbye
   }
 
   private teardown() {
-    clearInterval(this.beat);
+    clearTimeout(this.sendTimer);
     this.t?.destroy();
     this.t = null;
     this.phase = 'idle'; this.role = null; this.code = ''; this.players.clear(); this.raceStart = 0;
@@ -327,8 +332,6 @@ class RaceSession {
   }
 
   private onMessage(m: Msg, from: string) {
-    this.lastSeen.set(from, performance.now());
-    if (m.t === 'ping') return;
     if (this.isHost) this.hostHandle(m, from);
     else this.guestHandle(m);
   }
@@ -351,9 +354,9 @@ class RaceSession {
     if (!p) return;
     this.apply(p, m);
     if (m.t === 'finished') this.assignPlace(p);
-    if (m.t === 'leave') { p.connected = false; t.drop(from); }
+    if (m.t === 'leave') { this.dropPeer(from); return; } // frees their slot in the lobby
     // Lobby changes and finish order go out as a full snapshot; live updates are relayed as-is.
-    if (['identity', 'ready', 'finished', 'leave'].includes(m.t)) this.broadcastRoom();
+    if (['identity', 'ready', 'finished'].includes(m.t)) this.broadcastRoom();
     else t.broadcast({ ...m, from }, from);
     this.changed();
   }
@@ -408,23 +411,6 @@ class RaceSession {
     const players = [...this.players.values()].map(({ photo: _photo, ...rest }) => rest);
     this.t?.broadcast({ t: 'room', players, phase: this.phase, recipe: this.recipe });
     this.changed();
-  }
-
-  private heartbeat() {
-    if (!this.t) return;
-    this.sendUp({ t: 'ping' });
-    if (!this.isHost) {
-      const last = this.lastSeen.get(this.code) ?? [...this.lastSeen.values()][0] ?? performance.now();
-      if (performance.now() - last > TIMEOUT_MS * 1.5) this.closeWith('Lost connection to the host — the room is closed.');
-      return;
-    }
-    const now = performance.now();
-    for (const p of this.players.values()) {
-      if (p.id === this.meId || !p.connected) continue;
-      const seen = this.lastSeen.get(p.id) ?? now;
-      if (!this.lastSeen.has(p.id)) this.lastSeen.set(p.id, now);
-      if (now - seen > TIMEOUT_MS) this.dropPeer(p.id);
-    }
   }
 
   private dropPeer(id: string) {

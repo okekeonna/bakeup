@@ -36,13 +36,13 @@ const SIZES: [string, number][] = [['S', 5], ['M', 8], ['L', 12]];
 const SPRINKLES: [SprinkleType, string][] = [['rainbow', 'Rainbow'], ['dots', 'Dots'], ['hearts', 'Hearts'], ['stars', 'Stars'], ['pearls', 'Pearls']];
 const BRUSH = 16; // sprinkle / eraser radius in cake units
 
-const TIPS: Record<Tool, string> = {
-  frost: 'Tap a colour to coat your cake. Try “Drip” for a fancy drippy edge!',
-  pipe: 'Pinch (or press) on the cake and drag to pipe icing. Borders, swirls, your name — anything!',
-  sprinkle: 'Hold and sweep over the cake to shake on sprinkles.',
-  topping: 'Pick a topping, then pinch the cake to place it. Keep pinching to add more!',
+const tips = (one: string): Record<Tool, string> => ({
+  frost: `Tap a colour to coat your ${one}. Try “Drip” for a fancy drippy edge!`,
+  pipe: 'Pinch (or press) and drag to pipe icing. Borders, swirls, your name — anything!',
+  sprinkle: 'Hold and sweep to shake on sprinkles.',
+  topping: 'Pick a topping, then pinch (or press) to place it. Keep pinching to add more!',
   eraser: 'Drag over anything you want to remove.',
-};
+});
 
 /**
  * Bonus stage — free-form cake decorating. No score: frost, pipe, sprinkle
@@ -188,7 +188,7 @@ export class DecorateScene implements Scene {
     this.renderItems();
     if (!silent && !this.tipped.has(tool)) {
       this.tipped.add(tool);
-      this.guide.say(TIPS[tool], { tone: 'tip', mood: 'wow', ms: 4500 });
+      this.guide.say(tips(this.one)[tool], { tone: 'tip', mood: 'wow', ms: 4500 });
     }
   }
 
@@ -297,7 +297,7 @@ export class DecorateScene implements Scene {
 
     if (input.justPressed && !input.consumed) {
       if (this.tool === 'frost' && inCake) {
-        if (!this.cake.frosting.color) this.guide.say('Pick a frosting colour in the tray below to coat the cake.', { tone: 'tip', mood: 'wow', ms: 3500 });
+        if (!this.cake.frosting.color) this.guide.say(`Pick a frosting colour in the tray below to coat your ${this.one}.`, { tone: 'tip', mood: 'wow', ms: 3500 });
       } else if (this.tool === 'topping' && inCake) {
         this.push(this.snapshot());
         this.cake.decos.push({ kind: 'topping', id: this.topping, u, v: v + 2, rot: (Math.random() - 0.5) * 0.5, scale: 0.92 + Math.random() * 0.18, born: this.t });
@@ -395,7 +395,7 @@ export class DecorateScene implements Scene {
     if (tops) bits.push(`${tops} topping${tops === 1 ? '' : 's'}`);
     if (sprinkles) bits.push(`${sprinkles} sprinkles`);
     if (pipes) bits.push(`${pipes} piped line${pipes === 1 ? '' : 's'}`);
-    const praise = bits.length ? `Look at ${bits.join(', ').replace(/, ([^,]*)$/, ' and $1')}! A true masterpiece.` : 'Simple and classic — a perfect Victoria sponge!';
+    const praise = bits.length ? `Look at ${bits.join(', ').replace(/, ([^,]*)$/, ' and $1')}! A true masterpiece.` : `Simple and classic — a perfect ${this.one}!`;
     game.completeStage('decorate', { timeSec: this.t, mistakes: 0, stars: 3 });
     setTimeout(() => {
       sfx.fanfare();
@@ -415,7 +415,7 @@ export class DecorateScene implements Scene {
     const keep = el('button', { class: 'btn-soft', type: 'button' }, 'Keep decorating');
     const wrap = el('div', { class: 'result-wrap photo-wrap', 'data-ui': '' },
       el('div', { class: 'photo-card' },
-        el('img', { class: 'photo-img', src: url, alt: 'Your decorated cake' }),
+        el('img', { class: 'photo-img', src: url, alt: `Your decorated ${this.one}` }),
         el('div', { class: 'rc-actions' }, keep, save)));
     const again = el('button', { class: 'btn-soft', type: 'button' }, 'Bake again');
     again.addEventListener('click', () => this.bakeAgain());
@@ -423,7 +423,7 @@ export class DecorateScene implements Scene {
     menu.addEventListener('click', () => this.goHome());
     if (race.active) {
       const back = el('button', { class: 'btn-soft', type: 'button' }, 'Back to podium');
-      back.addEventListener('click', () => { sfx.click(); void this.app.manager.go('podium', { kicker: 'Bake-Off', title: 'Cake gallery' }); });
+      back.addEventListener('click', () => { sfx.click(); void this.app.manager.go('podium', { kicker: 'Bake-Off', title: 'Bake gallery' }); });
       wrap.querySelector('.photo-card .rc-actions')!.append(back);
     } else wrap.querySelector('.photo-card .rc-actions')!.append(again, menu);
     keep.addEventListener('click', () => {

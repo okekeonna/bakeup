@@ -76,9 +76,17 @@ const NOUNS: Record<PanType, [one: string, many: string, pan: string]> = {
 };
 const nouns = (pan: PanType | undefined) => NOUNS[pan ?? 'round'] ?? NOUNS.round;
 
+/** Brownies and muffins share a tin with cakes and cupcakes, so check the name too. */
+function bakeNames(recipe: Recipe): readonly [one: string, many: string, pan: string] {
+  const base = nouns(recipe.pan);
+  if (base === NOUNS.round && /\bbrownies?\b(?!.*\bcake)/i.test(recipe.name)) return ['brownie', 'brownies', base[2]];
+  if (base === NOUNS.muffin && /\bmuffins?\b/i.test(recipe.name)) return ['muffin', 'muffins', base[2]];
+  return base;
+}
+
 /** "cupcakes" / "cookies" / "croissants" / "cake", for friendly text. */
-export const bakeNoun = (recipe: Recipe) => nouns(recipe.pan)[1];
+export const bakeNoun = (recipe: Recipe) => bakeNames(recipe)[1];
 /** One of them: "cupcake" / "cookie" / "croissant" / "cake". */
-export const bakeOne = (recipe: Recipe) => nouns(recipe.pan)[0];
+export const bakeOne = (recipe: Recipe) => bakeNames(recipe)[0];
 /** The pan's name: "muffin tray" / "baking sheet" / "loaf tin" / "cake tin"… */
 export const panName = (pan: PanType | undefined) => nouns(pan)[2];

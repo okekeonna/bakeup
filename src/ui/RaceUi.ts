@@ -34,13 +34,17 @@ export class RivalPanel {
     race.subscribe(() => { this.dirty = true; });
     race.on('stage-done', (p) => this.flash((p as RacePlayer).id));
     race.on('closed', (reason) => this.showNotice(String(reason)));
+    race.on('reconnecting', (on) => this.showNotice(on ? 'Connection dropped — keep baking, we’re reconnecting…' : 'You’re back in the race!', !!on));
   }
 
-  private showNotice(text: string) {
+  private noticeTimer = 0;
+  /** `hold` keeps the notice up until another one replaces it. */
+  private showNotice(text: string, hold = false) {
+    clearTimeout(this.noticeTimer);
     this.notice.textContent = text;
     this.notice.classList.add('show');
     this.root.classList.add('on');
-    setTimeout(() => { this.notice.classList.remove('show'); this.dirty = true; }, 6000);
+    if (!hold) this.noticeTimer = window.setTimeout(() => { this.notice.classList.remove('show'); this.dirty = true; }, 6000);
   }
 
   private flash(id: string) {
@@ -92,7 +96,7 @@ export class RivalPanel {
       });
       const frac = p.place ? 1 : p.frac;
       c.bar.style.width = `${Math.round(frac * 100)}%`;
-      c.status.textContent = p.connected ? (p.place ? `Finished in ${fmt(p.finishedAt ?? 0)}` : p.status) : 'Left the race';
+      c.status.textContent = p.connected ? (p.place ? `Finished in ${fmt(p.finishedAt ?? 0)}` : p.away ? 'Reconnecting…' : p.status) : 'Left the race';
     }
     for (const [id, c] of this.cards) if (!seen.has(id)) { c.root.remove(); this.cards.delete(id); }
     const me = race.me;

@@ -21,7 +21,7 @@ import { el } from '../../ui/dom';
 import { race } from '../../net/RaceSession';
 import { isPastryPan, bakeFamily } from '../../data/recipes';
 import { pastryColor } from '../../art/pastry';
-import { recipeLook, bakeNoun, panName, blend, tinted } from '../../data/recipeLook';
+import { recipeLook, bakeNoun, bakeOne, panName, blend, tinted } from '../../data/recipeLook';
 import { drawCake, drawStand } from '../../art/decorate';
 
 type Phase = 'intro' | 'play' | 'complete';
@@ -279,7 +279,7 @@ export class OvenScene implements Scene {
     sfx.wrong();
     this.ovenMood = 'oops'; this.ovenMoodT = 2;
     if (v < 60) this.guide.say(`That’s barely warm! Turn it clockwise up to ${temp}°C.`, { title: 'Turn it up', tone: 'oops', mood: 'oops', ms: 5000 });
-    else if (v < temp) this.guide.say(`Too cool — at ${v}°C the cake would bake slowly and come out pale and dense. Aim for ${temp}°C.`, { title: `${v}°C is too low`, tone: 'oops', mood: 'oops', ms: 6500 });
+    else if (v < temp) this.guide.say(`Too cool — at ${v}°C the ${this.noun} would bake slowly and come out pale and dense. Aim for ${temp}°C.`, { title: `${v}°C is too low`, tone: 'oops', mood: 'oops', ms: 6500 });
     else this.guide.say(`Too hot — at ${v}°C the outside burns and cracks before the middle cooks. Turn it back to ${temp}°C.`, { title: `${v}°C is too hot`, tone: 'oops', mood: 'oops', ms: 6500 });
   }
 
@@ -416,10 +416,10 @@ export class OvenScene implements Scene {
     const overall = Math.max(1, Math.round(total / Math.max(1, played.length)));
     setTimeout(() => this.hud.showResult({
       ribbon: 'Certified Baker!', stars: overall,
-      verdict: this.doneness === 'Golden & perfect' && !this.sank ? 'A golden, springy sponge — bakery quality!' : this.sank ? 'Tasty, if a little sunken — patience with that oven door!' : `Your cake came out: ${this.doneness.toLowerCase()}. Practice makes perfect!`,
+      verdict: this.doneness === 'Golden & perfect' && !this.sank ? `Golden, perfectly baked ${this.noun} — bakery quality!` : this.sank ? 'Tasty, if a little sunken — patience with that oven door!' : `Your ${this.noun} came out: ${this.doneness.toLowerCase()}. Practice makes perfect!`,
       stats: [
         { value: `${total}/${played.length * 3}`, label: 'total stars' },
-        { value: this.sank && this.doneness === 'Golden & perfect' ? 'Golden but sunk' : this.doneness, label: 'your cake' },
+        { value: this.sank && this.doneness === 'Golden & perfect' ? 'Golden but sunk' : this.doneness, label: `your ${this.noun}` },
         { value: fmtTime(time), label: 'total time' },
       ],
       items: stages.map(([id, name, img]) => ({
@@ -428,7 +428,7 @@ export class OvenScene implements Scene {
       })),
       next: race.active
         ? { label: 'See the results', sub: 'Bake-Off podium', onClick: () => this.podium() }
-        : { label: 'Decorate your cake!', sub: 'Bonus stage', onClick: () => this.decorate() },
+        : { label: `Decorate your ${bakeOne(game.state.recipe)}!`, sub: 'Bonus stage', onClick: () => this.decorate() },
       onReplay: () => this.bakeAgain(), onHome: () => this.goHome(),
     }), 2600);
   }

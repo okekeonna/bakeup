@@ -1,6 +1,8 @@
 import type { App } from '../app';
 import type { Scene } from '../core/SceneManager';
 import { sfx } from '../core/audio';
+import { game } from '../core/GameState';
+import { bakeOne } from '../data/recipeLook';
 import { createFitCanvas, type FitCanvas } from '../core/canvas';
 import { Particles } from '../core/particles';
 import { clamp } from '../core/math';
@@ -12,7 +14,7 @@ import { race, RACE_STAGES, STAGE_LABEL, type RacePlayer } from '../net/RaceSess
 
 /**
  * Bake-Off results: live podium, still-baking list and a gallery of
- * everyone's decorated cakes as photos arrive.
+ * everyone's decorated bakes as photos arrive.
  */
 export class PodiumScene implements Scene {
   private root!: HTMLDivElement;
@@ -74,7 +76,7 @@ export class PodiumScene implements Scene {
         const pips = el('span', { class: 'rv-pips' }, ...RACE_STAGES.map((s, i) => el('i', { class: i < p.stagesDone ? 'done' : i === p.stage ? 'cur' : '', title: STAGE_LABEL[s] })));
         const bar = el('div', { class: 'rv-bar' }, el('i'));
         (bar.firstChild as HTMLElement).style.width = `${Math.round(p.frac * 100)}%`;
-        const row = el('div', { class: 'still-row' }, avatar(p), el('b', {}, p.name), pips, bar, el('small', {}, p.status));
+        const row = el('div', { class: 'still-row' }, avatar(p), el('b', {}, p.name), pips, bar, el('small', {}, p.away ? 'Reconnecting…' : p.status));
         row.style.setProperty('--pc', p.color);
         still.append(row);
       }
@@ -82,18 +84,20 @@ export class PodiumScene implements Scene {
     const left = st.filter((p) => !p.place && !p.connected);
     for (const p of left) still.append(el('div', { class: 'still-row gone' }, avatar(p), el('b', {}, p.name), el('small', {}, 'Left the race')));
 
+    // game's recipe, not race's: it survives the room closing.
+    const one = bakeOne(game.state.recipe);
     const photos = st.filter((p) => p.photo);
     const gallery = el('div', { class: 'gallery' },
-      el('div', { class: 'sec-title' }, 'Cake gallery'),
+      el('div', { class: 'sec-title' }, 'Bake gallery'),
       photos.length
         ? el('div', { class: 'gal-row' }, ...photos.map((p, i) => {
-          const f = el('figure', {}, el('img', { src: p.photo!, alt: `${p.name}’s cake` }), el('figcaption', {}, p.name));
+          const f = el('figure', {}, el('img', { src: p.photo!, alt: `${p.name}’s ${one}` }), el('figcaption', {}, p.name));
           f.style.rotate = `${(i % 2 ? 2 : -2.5)}deg`;
           return f;
         }))
-        : el('p', { class: 'gal-empty' }, 'Decorate your cake to share a photo here!'));
+        : el('p', { class: 'gal-empty' }, `Decorate your ${one} to share a photo here!`));
 
-    const deco = el('button', { class: 'btn-next ready', type: 'button' }, el('span', {}, 'Decorate & share'), el('small', {}, 'Show off your cake'));
+    const deco = el('button', { class: 'btn-next ready', type: 'button' }, el('span', {}, 'Decorate & share'), el('small', {}, `Show off your ${one}`));
     deco.addEventListener('click', () => {
       sfx.click();
       void this.app.manager.go('decorate', { kicker: 'Bonus stage', title: 'Decorate!', subtitle: 'Your photo goes to the gallery', icons: [decorSprite('strawberry'), decorSprite('cupcake'), decorSprite('donut')] });
